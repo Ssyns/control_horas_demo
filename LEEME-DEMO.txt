@@ -1,0 +1,42 @@
+CONTROL DE HORAS - VERSION DE DEMOSTRACION
+==========================================
+
+Esta carpeta es una copia de demostración de la app, con DATOS DE EJEMPLO
+inventados (no hay correos, cuentas ni marcaciones de ninguna persona real).
+
+COMO ABRIRLA
+------------
+1. Doble clic en ControlDeHoras.exe
+2. Se abre sola en el navegador:
+   - http://localhost:8501 normalmente
+   - http://localhost:8502 si el puerto 8501 ya está ocupado
+     (por ejemplo, por otra versión de la app abierta)
+3. Para cerrarla: botón "Salir de la app" (arriba a la derecha) o cierra la
+   ventana del navegador.
+
+QUE MUESTRA LA DEMO
+------------------
+- 5 meses de marcaciones de ejemplo: jornadas normales, atrasos, horas
+  extras, vacaciones, licencia, un día incompleto, un sábado extra y un
+  feriado trabajado.
+- Horario de 40 h (lunes a viernes) ya configurado.
+- Excepciones del calendario (turno movido de miércoles a martes).
+- Totales: ~901 horas trabajadas y ~100 horas extras detectadas.
+
+QUE NO HACER EN LA DEMO
+----------------------
+- No conectes una cuenta de Gmail real si solo vas a mostrar: la demo ya
+  trae datos cargados. Si quieres mostrar la conexión, usa una cuenta propia.
+- No borres ni edites la carpeta "data": es la base de datos de ejemplo.
+
+DESINSTALAR LA DEMO
+-------------------
+- Cierra la demo y ejecuta "Desinstalar-demo.bat": elimina esta carpeta
+  completa (incluidos los datos de ejemplo). No toca la versión real
+  instalada de la app ni sus datos.
+
+PARA USAR LA APP DE VERDAD
+-------------------------
+Instala la versión real (Instalar-ControlHoras.exe desde la página de
+Releases del repositorio) y sigue la guía Guia-Conectar-Gmail.pdf que
+también está en esta carpeta.
