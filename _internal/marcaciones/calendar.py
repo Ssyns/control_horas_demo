@@ -6,8 +6,8 @@ import calendar as calendario_modulo
 from dataclasses import dataclass
 from datetime import date
 
-from .calculator import summarize_day
-from .models import CalendarOverride, DaySummary, ParsedMark, ScheduleSettings
+from .calculator import monday_of, summarize_day
+from .models import CalendarOverride, DaySummary, ParsedMark, ScheduleSettings, WeekSchedule
 from .schedule import MESES_ES, resolve_expected
 
 __all__ = ["MESES_ES", "MonthCell", "build_month", "cell_for_date"]
@@ -42,9 +42,11 @@ def build_month(
     marks: list[ParsedMark],
     schedule: ScheduleSettings,
     overrides: dict[date, CalendarOverride] | None = None,
+    week_schedules: dict[date, WeekSchedule] | None = None,
 ) -> tuple[MonthCell, ...]:
     """Celdas del mes en orden cronológico, con horario efectivo por fecha."""
     excepciones = overrides or {}
+    horarios_semana = week_schedules or {}
     ultimo_dia = calendario_modulo.monthrange(anio, mes)[1]
     por_dia: dict[date, list[ParsedMark]] = {}
     for marca in marks:
@@ -54,7 +56,9 @@ def build_month(
     for numero in range(1, ultimo_dia + 1):
         fecha = date(anio, mes, numero)
         excepcion = excepciones.get(fecha)
-        esperado, fuente, es_excepcion = resolve_expected(fecha, schedule, excepcion)
+        esperado, fuente, es_excepcion = resolve_expected(
+            fecha, schedule, excepcion, horarios_semana.get(monday_of(fecha))
+        )
         entrada = None if es_excepcion else schedule.entrada_esperada(fecha)
         resumen = summarize_day(
             fecha=fecha,
@@ -80,9 +84,12 @@ def cell_for_date(
     marks: list[ParsedMark],
     schedule: ScheduleSettings,
     overrides: dict[date, CalendarOverride] | None = None,
+    week_schedules: dict[date, WeekSchedule] | None = None,
 ) -> MonthCell:
     """Celda de una fecha concreta fuera del mes visible."""
-    mes = build_month(fecha.year, fecha.month, marks, schedule, overrides)
+    mes = build_month(
+        fecha.year, fecha.month, marks, schedule, overrides, week_schedules
+    )
     for celda in mes:
         if celda.fecha == fecha:
             return celda

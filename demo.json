@@ -1,0 +1,1 @@
+{"modo": "demo", "descripcion": "Version de demostracion: sin conexion a Gmail. La carpeta se elimina automaticamente 2 minutos despues de abrir la app (se puede cambiar con la variable CONTROL_HORAS_DEMO_MINUTOS)."}

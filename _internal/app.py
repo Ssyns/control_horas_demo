@@ -32,7 +32,7 @@ from marcaciones.gmail_imap import (
     sync_gmail_imap,
 )
 from marcaciones.gmail_sync import subtract_months, sync_gmail
-from marcaciones.models import CalendarOverride, ScheduleSettings
+from marcaciones.models import CalendarOverride, ScheduleSettings, WeekSchedule
 from marcaciones.reports import (
     build_excel,
     chart_rows,
@@ -60,10 +60,20 @@ CREDENTIALS_PATH = BASE_DIR / "credentials.json"
 TOKEN_PATH = BASE_DIR / "data" / "token.json"
 GMAIL_CONFIG_PATH = BASE_DIR / "data" / "gmail.json"
 
+# Modo demostración: sin conexión a Gmail y con autoborrado.
+# Se activa con CONTROL_HORAS_MODO=demo o con un archivo demo.json junto al
+# ejecutable. La app instalada normal no tiene ninguno de los dos, así que su
+# comportamiento no cambia.
+MODO_DEMO = (
+    os.environ.get("CONTROL_HORAS_MODO") == "demo"
+    or (BASE_DIR / "demo.json").exists()
+)
+
 st.set_page_config(page_title="Control de marcaciones", page_icon="🕒", layout="wide")
 
 FUENTES_LABEL = {
     "horario_semanal": "Horario semanal base",
+    "horario_semana": "Horario propio de esta semana",
     "calendario_normal": "Turno normal marcado en calendario",
     "calendario_sin_turno": "Día sin turno (calendario)",
 }
@@ -173,11 +183,18 @@ db.inicializar()
 horario_guardado = db.cargar_horario()
 marcas_guardadas = db.todas_las_marcas()
 excepciones_guardadas = db.todas_excepciones()
+horarios_semana_guardados = db.todos_los_horarios_semana()
 totales_historicos = totalizar_marcas(
-    marcas_guardadas, horario_guardado, excepciones_guardadas
+    marcas_guardadas,
+    horario_guardado,
+    excepciones_guardadas,
+    horarios_semana_guardados,
 )
 totales_por_mes = monthly_totals(
-    marcas_guardadas, horario_guardado, excepciones_guardadas
+    marcas_guardadas,
+    horario_guardado,
+    excepciones_guardadas,
+    horarios_semana_guardados,
 )
 
 if "semana" not in st.session_state:
@@ -214,9 +231,14 @@ if st.session_state.get("saliendo"):
 # ---------------------------------------------------------------- sidebar ---
 st.sidebar.title("🕒 Control de marcaciones")
 
-cuenta_gmail = cargar_cuenta(GMAIL_CONFIG_PATH)
+cuenta_gmail = None if MODO_DEMO else cargar_cuenta(GMAIL_CONFIG_PATH)
 
-if cuenta_gmail is not None:
+if MODO_DEMO:
+    st.sidebar.info(
+        "🧪 **Modo demostración**: sin conexión a Gmail ni contraseñas. "
+        "Esta copia se elimina automáticamente 2 minutos después de abrirse."
+    )
+elif cuenta_gmail is not None:
     st.sidebar.success(f"Gmail conectado: {cuenta_gmail.correo}")
     with st.sidebar.expander("Cambiar cuenta de Gmail"):
         if st.button("Desconectar esta cuenta", width="stretch", key="desconectar_gmail"):
@@ -257,69 +279,70 @@ else:
                 st.success("¡Gmail conectado!")
                 st.rerun()
 
-modo_importacion = st.sidebar.radio(
-    "Importar correos desde",
-    ["Últimos 2 meses", "Un mes específico"],
-    horizontal=True,
-    key="modo_importacion",
-)
-inicio_importacion: date | None = None
-if modo_importacion == "Un mes específico":
-    col_mes_imp, col_anio_imp = st.sidebar.columns(2)
-    mes_elegido_imp = col_mes_imp.selectbox(
-        "Mes",
-        list(range(12)),
-        index=date.today().month - 1,
-        format_func=lambda i: MESES_ES[i],
-        key="importar_mes",
+if not MODO_DEMO:
+    modo_importacion = st.sidebar.radio(
+        "Importar correos desde",
+        ["Últimos 2 meses", "Un mes específico"],
+        horizontal=True,
+        key="modo_importacion",
     )
-    anio_elegido_imp = col_anio_imp.number_input(
-        "Año",
-        min_value=2020,
-        max_value=2100,
-        value=date.today().year,
-        step=1,
-        key="importar_anio",
-    )
-    inicio_importacion = date(int(anio_elegido_imp), mes_elegido_imp + 1, 1)
-    if inicio_importacion > date.today():
-        st.sidebar.warning("Ese mes aún no existe: elige un mes pasado.")
-    else:
-        st.sidebar.caption(
-            f"Se importarán los correos desde el {inicio_importacion.strftime('%d/%m/%Y')} "
-            "(los duplicados se omiten automáticamente)."
+    inicio_importacion: date | None = None
+    if modo_importacion == "Un mes específico":
+        col_mes_imp, col_anio_imp = st.sidebar.columns(2)
+        mes_elegido_imp = col_mes_imp.selectbox(
+            "Mes",
+            list(range(12)),
+            index=date.today().month - 1,
+            format_func=lambda i: MESES_ES[i],
+            key="importar_mes",
         )
+        anio_elegido_imp = col_anio_imp.number_input(
+            "Año",
+            min_value=2020,
+            max_value=2100,
+            value=date.today().year,
+            step=1,
+            key="importar_anio",
+        )
+        inicio_importacion = date(int(anio_elegido_imp), mes_elegido_imp + 1, 1)
+        if inicio_importacion > date.today():
+            st.sidebar.warning("Ese mes aún no existe: elige un mes pasado.")
+        else:
+            st.sidebar.caption(
+                f"Se importarán los correos desde el {inicio_importacion.strftime('%d/%m/%Y')} "
+                "(los duplicados se omiten automáticamente)."
+            )
 
-if st.sidebar.button(
-    "🔄 Sincronizar Gmail",
-    width="stretch",
-    disabled=(
-        (cuenta_gmail is None and not CREDENTIALS_PATH.exists())
-        or (inicio_importacion is not None and inicio_importacion > date.today())
-    ),
-):
-    with st.spinner("Sincronizando marcaciones de GeoVictoria…"):
-        try:
-            if cuenta_gmail is not None:
-                resultado = sync_gmail_imap(
-                    db,
-                    cuenta_gmail.correo,
-                    cuenta_gmail.clave,
-                    import_start=inicio_importacion,
-                )
-            else:
-                resultado = sync_gmail(
-                    db,
-                    CREDENTIALS_PATH,
-                    TOKEN_PATH,
-                    import_start=inicio_importacion,
-                )
-            st.session_state.ultimo_resultado = resultado
-            st.rerun()
-        except (FileNotFoundError, ErrorConexionGmail) as error:
-            st.error(str(error))
-        except Exception as error:  # errores de red/Google: se muestran tal cual
-            st.error(f"No se pudo sincronizar: {error}")
+    if st.sidebar.button(
+        "🔄 Sincronizar Gmail",
+        width="stretch",
+        disabled=(
+            (cuenta_gmail is None and not CREDENTIALS_PATH.exists())
+            or (inicio_importacion is not None and inicio_importacion > date.today())
+        ),
+    ):
+        with st.spinner("Sincronizando marcaciones de GeoVictoria…"):
+            try:
+                if cuenta_gmail is not None:
+                    resultado = sync_gmail_imap(
+                        db,
+                        cuenta_gmail.correo,
+                        cuenta_gmail.clave,
+                        import_start=inicio_importacion,
+                    )
+                else:
+                    resultado = sync_gmail(
+                        db,
+                        CREDENTIALS_PATH,
+                        TOKEN_PATH,
+                        import_start=inicio_importacion,
+                    )
+                st.session_state.ultimo_resultado = resultado
+                st.rerun()
+            except (FileNotFoundError, ErrorConexionGmail) as error:
+                st.error(str(error))
+            except Exception as error:  # errores de red/Google: se muestran tal cual
+                st.error(f"No se pudo sincronizar: {error}")
 
 ultimo_resultado = st.session_state.get("ultimo_resultado")
 if ultimo_resultado is not None:
@@ -426,6 +449,70 @@ with st.sidebar.expander("Horario semanal (20/30/40 h)", expanded=False):
         st.success("Horario guardado.")
         st.rerun()
 
+with st.sidebar.expander("Horario de una semana específica", expanded=False):
+    st.caption(
+        "Ajusta una semana puntual (por ejemplo, si esa semana cambian tus turnos) "
+        "sin tocar el horario base."
+    )
+    dia_elegido = st.date_input(
+        "Semana (elige cualquier día)",
+        value=st.session_state.semana,
+        key="semana_horario_fecha",
+    )
+    semana_edit = monday_of(dia_elegido)
+    semana_actual = horarios_semana_guardados.get(semana_edit)
+    base_semana = (
+        semana_actual.horas_por_dia
+        if semana_actual is not None
+        else horario_guardado.horas_por_dia
+    )
+    st.caption(
+        f"Semana del {semana_edit.strftime('%d/%m/%Y')} "
+        f"al {(semana_edit + timedelta(days=6)).strftime('%d/%m/%Y')}"
+        + (" · con horario propio" if semana_actual is not None else "")
+    )
+    horas_semana: dict[int, float] = {}
+    for dia in range(7):
+        horas_semana[dia] = st.number_input(
+            f"{DIAS_SEMANA[dia]} (h)",
+            min_value=0.0,
+            max_value=24.0,
+            step=0.5,
+            value=float(base_semana.get(dia, 0.0)),
+            key=f"sem_horas_{semana_edit.isoformat()}_{dia}",
+        )
+    nota_semana = st.text_input(
+        "Nota (opcional)",
+        value=semana_actual.nota or "" if semana_actual else "",
+        key=f"sem_nota_{semana_edit.isoformat()}",
+    )
+    st.caption(f"Total de esta semana: {sum(horas_semana.values()):g} h.")
+    col_guardar_sem, col_quitar_sem = st.columns(2)
+    if col_guardar_sem.button(
+        "Guardar esta semana", width="stretch", key="guardar_semana_horario"
+    ):
+        db.guardar_horario_semana(
+            WeekSchedule(
+                inicio=semana_edit,
+                horas_por_dia=horas_semana,
+                nota=nota_semana.strip() or None,
+            )
+        )
+        st.rerun()
+    if col_quitar_sem.button(
+        "Volver al horario base",
+        width="stretch",
+        disabled=semana_actual is None,
+        key="quitar_semana_horario",
+    ):
+        db.borrar_horario_semana(semana_edit)
+        st.rerun()
+    if horarios_semana_guardados:
+        semanas_con_horario = ", ".join(
+            s.strftime("%d/%m/%Y") for s in sorted(horarios_semana_guardados)
+        )
+        st.caption(f"Semanas con horario propio: {semanas_con_horario}")
+
 # ------------------------------------------------- salir (arriba a la derecha) ---
 _col_espacio_salir, col_salir_top = st.columns([4, 1])
 if not st.session_state.get("confirmar_salida"):
@@ -461,10 +548,16 @@ tab_resumen, tab_calendario, tab_mensual = st.tabs(
 with tab_resumen:
     semana_inicio: date = st.session_state.semana
     semana_fin = semana_inicio + timedelta(days=6)
+    semana_propia = horarios_semana_guardados.get(semana_inicio)
     st.title("Control de horas")
     st.subheader(
         f"Semana del {semana_inicio.strftime('%d/%m/%Y')} al {semana_fin.strftime('%d/%m/%Y')}"
         f" · Contrato de {horario_guardado.contrato_horas} h"
+        + (
+            f" · Horario propio de la semana: {semana_propia.total_horas:g} h"
+            if semana_propia is not None
+            else ""
+        )
     )
     col_sem_ant, col_sem_sig, _col_sem_vacia = st.columns([1, 1, 2])
     if col_sem_ant.button(
@@ -481,7 +574,11 @@ with tab_resumen:
     marcas_semana = db.marcas_entre(semana_inicio, semana_fin)
     excepciones_semana = db.excepciones_entre(semana_inicio, semana_fin)
     resumen = summarize_week(
-        marcas_semana, semana_inicio, horario_guardado, excepciones_semana
+        marcas_semana,
+        semana_inicio,
+        horario_guardado,
+        excepciones_semana,
+        horarios_semana_guardados,
     )
 
     columnas = st.columns(3)
@@ -528,6 +625,7 @@ with tab_resumen:
             anio_principal,
             mes_principal_num,
             excepciones_guardadas,
+            horarios_semana_guardados,
         ),
     )
     tarjeta_horas_extras(
@@ -644,7 +742,8 @@ with tab_calendario:
     st.title("Calendario de turnos")
     st.caption(
         "Marca turnos puntuales por fecha (ej. cambiar un miércoles por un martes): "
-        "la excepción del calendario manda sobre el horario semanal base."
+        "la excepción del calendario manda sobre el horario propio de la semana "
+        "y sobre el horario semanal base."
     )
 
     mes_inicio: date = st.session_state.calendario_mes
@@ -669,6 +768,7 @@ with tab_calendario:
     st.markdown(
         "**●** turno normal · **★** turno extra (sin horario) · "
         "**⚠** incompleto o programado sin registro · **✎** excepción de calendario · "
+        "**◈** horario propio de esa semana · "
         f"**fondo amarillo** = día con horas extras"
     )
 
@@ -680,7 +780,12 @@ with tab_calendario:
     marcas_mes = db.marcas_entre(mes_inicio, ultimo_dia)
     excepciones_mes = db.excepciones_entre(mes_inicio, ultimo_dia)
     celdas = build_month(
-        mes_inicio.year, mes_inicio.month, marcas_mes, horario_guardado, excepciones_mes
+        mes_inicio.year,
+        mes_inicio.month,
+        marcas_mes,
+        horario_guardado,
+        excepciones_mes,
+        horarios_semana_guardados,
     )
     fecha_seleccionada: date = st.session_state.fecha_calendario
 
@@ -720,6 +825,8 @@ with tab_calendario:
                     simbolos += "● "
                 if celda.resumen.es_excepcion:
                     simbolos += "✎"
+                elif celda.resumen.fuente_asignacion == "horario_semana":
+                    simbolos += "◈"
                 detalle = ""
                 if celda.resumen.marcas:
                     detalle = f"\n{fmt_minutos(celda.resumen.minutos_trabajados)}" + (
@@ -751,9 +858,11 @@ with tab_calendario:
         db.marcas_entre(inicio_mes_sel, fin_mes_sel),
         horario_guardado,
         db.excepciones_entre(inicio_mes_sel, fin_mes_sel),
+        horarios_semana_guardados,
     )
     resumen_dia = celda_detalle.resumen
     excepcion_actual = db.obtener_excepcion(fecha_seleccionada)
+    semana_del_dia = horarios_semana_guardados.get(monday_of(fecha_seleccionada))
 
     st.divider()
     st.subheader(
@@ -765,6 +874,11 @@ with tab_calendario:
         st.caption(
             f"Lo que tenías programado: {FUENTES_LABEL.get(resumen_dia.fuente_asignacion, resumen_dia.fuente_asignacion)}"
             + (f" · Nota: {celda_detalle.nota}" if celda_detalle.nota else "")
+            + (
+                f" · Semana con horario propio ({semana_del_dia.total_horas:g} h)"
+                if semana_del_dia is not None
+                else ""
+            )
         )
         metricas = st.columns(3)
         metricas[0].metric("Programado", fmt_minutos(resumen_dia.minutos_esperados))
@@ -811,8 +925,12 @@ with tab_calendario:
 
         horas_puntuales = 0.0
         if asignacion == "Turno normal este día":
-            horas_base_dia = horario_guardado.horas_por_dia.get(
-                fecha_seleccionada.weekday(), 0.0
+            horas_base_dia = (
+                semana_del_dia.horas_dia(fecha_seleccionada)
+                if semana_del_dia is not None
+                else horario_guardado.horas_por_dia.get(
+                    fecha_seleccionada.weekday(), 0.0
+                )
             )
             if excepcion_actual is not None and excepcion_actual.tipo == "normal":
                 sugeridas = excepcion_actual.horas_esperadas
@@ -1017,6 +1135,7 @@ with tab_mensual:
                 anio_elegido,
                 mes_elegido_num,
                 excepciones_guardadas,
+                horarios_semana_guardados,
             ),
         )
         cols_totales = st.columns(3)
@@ -1078,6 +1197,7 @@ with tab_mensual:
                 fecha_previa.year,
                 fecha_previa.month,
                 excepciones_guardadas,
+                horarios_semana_guardados,
             ),
         )
 
@@ -1169,6 +1289,7 @@ with tab_mensual:
             db.marcas_entre(inicio_mes, fin_mes),
             horario_guardado,
             db.excepciones_entre(inicio_mes, fin_mes),
+            horarios_semana_guardados,
         )
         st.caption(
             f"Días programados en {mes_elegido}: "
@@ -1188,6 +1309,9 @@ with tab_mensual:
                 ),
                 "Extras (h)": round(celda.resumen.minutos_extra / 60, 2),
                 "Excepción": "Sí" if celda.resumen.es_excepcion else "No",
+                "Horario propio": (
+                    "Sí" if celda.resumen.fuente_asignacion == "horario_semana" else "No"
+                ),
                 "Estado": celda.estado,
             }
             for celda in sorted(celdas_mes, key=lambda c: c.fecha)

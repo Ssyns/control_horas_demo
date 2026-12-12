@@ -14,6 +14,17 @@ COMO ABRIRLA
 3. Para cerrarla: botón "Salir de la app" (arriba a la derecha) o cierra la
    ventana del navegador.
 
+MODO DEMO SEGURO (sin Gmail)
+---------------------------
+- La demo NO tiene conexión a Gmail: no se pueden ingresar correos ni
+  contraseñas, y no lee ningún buzón real.
+- La carpeta de la demo (y sus datos) se ELIMINA AUTOMÁTICAMENTE 2 minutos
+  después de abrir la app. Es a propósito: es solo una demostración.
+- Para una demostración más larga, abre una consola en esta carpeta y ejecuta:
+      set CONTROL_HORAS_DEMO_MINUTOS=15
+      ControlDeHoras.exe
+  (también acepta fracciones: 2.5 = 2 minutos y medio)
+
 QUE MUESTRA LA DEMO
 ------------------
 - 5 meses de marcaciones de ejemplo: jornadas normales, atrasos, horas
@@ -25,13 +36,13 @@ QUE MUESTRA LA DEMO
 
 QUE NO HACER EN LA DEMO
 ----------------------
-- No conectes una cuenta de Gmail real si solo vas a mostrar: la demo ya
-  trae datos cargados. Si quieres mostrar la conexión, usa una cuenta propia.
-- No borres ni edites la carpeta "data": es la base de datos de ejemplo.
+- No borres ni edites la carpeta "data" mientras la uses: es la base de
+  datos de ejemplo.
 
 DESINSTALAR LA DEMO
 -------------------
-- Cierra la demo y ejecuta "Desinstalar-demo.bat": elimina esta carpeta
+- Se borra sola a los 2 minutos de abrirla, o manualmente:
+  cierra la demo y ejecuta "Desinstalar-demo.bat": elimina esta carpeta
   completa (incluidos los datos de ejemplo). No toca la versión real
   instalada de la app ni sus datos.
 

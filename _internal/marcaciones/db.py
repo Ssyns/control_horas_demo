@@ -6,10 +6,10 @@ import json
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from .models import CalendarOverride, ParsedMark, ScheduleSettings
+from .models import CalendarOverride, ParsedMark, ScheduleSettings, WeekSchedule
 from .schedule import default_settings
 
 _ESQUEMA = """
@@ -33,6 +33,12 @@ CREATE TABLE IF NOT EXISTS calendario_turnos (
     fecha TEXT PRIMARY KEY,
     tipo TEXT NOT NULL CHECK (tipo IN ('normal', 'sin_turno')),
     horas_esperadas REAL NOT NULL DEFAULT 0,
+    nota TEXT,
+    actualizado_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS horarios_semana (
+    semana TEXT PRIMARY KEY,
+    horas_por_dia TEXT NOT NULL,
     nota TEXT,
     actualizado_at TEXT NOT NULL
 );
@@ -205,6 +211,73 @@ class Database:
     def todas_excepciones(self) -> dict[date, CalendarOverride]:
         """Todas las excepciones de calendario guardadas."""
         return self.excepciones_entre(date.min, date.max)
+
+    def guardar_horario_semana(self, semana: WeekSchedule) -> None:
+        """Guarda el horario propio de una semana (reemplaza el anterior)."""
+        if semana.inicio.weekday() != 0:
+            raise ValueError("La semana debe comenzar un lunes.")
+        for dia, horas in semana.horas_por_dia.items():
+            if dia not in range(7):
+                raise ValueError("Día de la semana no válido.")
+            if horas < 0 or horas > 24:
+                raise ValueError("Las horas por día deben estar entre 0 y 24.")
+        self.inicializar()
+        with self._conexion() as conexion:
+            conexion.execute(
+                """
+                INSERT OR REPLACE INTO horarios_semana
+                    (semana, horas_por_dia, nota, actualizado_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (
+                    semana.inicio.isoformat(),
+                    json.dumps({str(k): v for k, v in semana.horas_por_dia.items()}),
+                    semana.nota or None,
+                    datetime.now().isoformat(timespec="seconds"),
+                ),
+            )
+
+    def borrar_horario_semana(self, inicio: date) -> None:
+        """Elimina el horario propio de una semana (vuelve al horario base)."""
+        self.inicializar()
+        with self._conexion() as conexion:
+            conexion.execute(
+                "DELETE FROM horarios_semana WHERE semana = ?",
+                (inicio.isoformat(),),
+            )
+
+    def obtener_horario_semana(self, inicio: date) -> WeekSchedule | None:
+        """Horario propio de la semana que empieza en `inicio` (lunes), si existe."""
+        return self.horarios_semana_entre(inicio, inicio + timedelta(days=6)).get(inicio)
+
+    def horarios_semana_entre(
+        self, inicio: date, fin: date
+    ) -> dict[date, WeekSchedule]:
+        """Horarios propios de las semanas que empiezan entre dos fechas.
+
+        La clave del diccionario es el lunes de cada semana.
+        """
+        self.inicializar()
+        with self._conexion() as conexion:
+            filas = conexion.execute(
+                """
+                SELECT semana, horas_por_dia, nota FROM horarios_semana
+                WHERE semana BETWEEN ? AND ? ORDER BY semana
+                """,
+                (inicio.isoformat(), fin.isoformat()),
+            ).fetchall()
+        resultado: dict[date, WeekSchedule] = {}
+        for fila in filas:
+            semana = date.fromisoformat(fila["semana"])
+            resultado[semana] = WeekSchedule.from_dict(
+                semana,
+                {"horas_por_dia": json.loads(fila["horas_por_dia"]), "nota": fila["nota"]},
+            )
+        return resultado
+
+    def todos_los_horarios_semana(self) -> dict[date, WeekSchedule]:
+        """Todos los horarios de semana guardados, con el lunes como clave."""
+        return self.horarios_semana_entre(date.min, date.max)
 
     def contar_marcas(self) -> int:
         """Cantidad total de marcaciones guardadas."""

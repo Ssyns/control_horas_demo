@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from .models import CalendarOverride, ScheduleSettings
+from .models import CalendarOverride, ScheduleSettings, WeekSchedule
 
 MESES_ES: tuple[str, ...] = (
     "Enero",
@@ -62,8 +62,12 @@ def resolve_expected(
     dia: date,
     schedule: ScheduleSettings,
     override: CalendarOverride | None,
+    week_schedule: WeekSchedule | None = None,
 ) -> tuple[int, str, bool]:
-    """Minutos esperados de una fecha: excepción de calendario > horario base.
+    """Minutos esperados de una fecha.
+
+    Prioridad: excepción de calendario > horario propio de la semana >
+    horario semanal base.
 
     Devuelve (minutos_esperados, fuente, es_excepcion).
     """
@@ -71,4 +75,6 @@ def resolve_expected(
         if override.tipo == "sin_turno":
             return 0, "calendario_sin_turno", True
         return int(round(override.horas_esperadas * 60)), "calendario_normal", True
+    if week_schedule is not None:
+        return week_schedule.minutos_esperados(dia), "horario_semana", False
     return schedule.minutos_esperados(dia), "horario_semanal", False

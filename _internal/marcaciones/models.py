@@ -196,3 +196,60 @@ class ScheduleSettings:
             entrada_esperada_por_dia=entradas,
             tolerancia_minutos=int(data.get("tolerancia_minutos", 0)),  # type: ignore[arg-type]
         )
+
+
+@dataclass(frozen=True, slots=True)
+class WeekSchedule:
+    """Horario propio de una semana concreta (inicio = lunes de esa semana).
+
+    Permite ajustar una semana puntual sin tocar el horario semanal base,
+    por ejemplo cuando cambian los turnos solo esa semana.
+    """
+
+    inicio: date
+    horas_por_dia: dict[int, float]
+    nota: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.inicio.weekday() != 0:
+            raise ValueError("La semana debe comenzar un lunes.")
+
+    @property
+    def fin(self) -> date:
+        """Domingo de la semana."""
+        return self.inicio + timedelta(days=6)
+
+    @property
+    def total_horas(self) -> float:
+        """Total de horas programadas en la semana."""
+        return sum(self.horas_por_dia.values())
+
+    def minutos_esperados(self, dia: date) -> int:
+        """Minutos esperados de una fecha según este horario de semana."""
+        return round(self.horas_por_dia.get(dia.weekday(), 0.0) * 60)
+
+    def horas_dia(self, dia: date) -> float:
+        """Horas programadas para una fecha según este horario de semana."""
+        return float(self.horas_por_dia.get(dia.weekday(), 0.0))
+
+    def to_dict(self) -> dict[str, object]:
+        """Serializa el horario de la semana para persistirlo."""
+        return {
+            "horas_por_dia": {str(k): v for k, v in self.horas_por_dia.items()},
+            "nota": self.nota,
+        }
+
+    @classmethod
+    def from_dict(cls, inicio: date, data: dict[str, object]) -> WeekSchedule:
+        """Reconstruye el horario de una semana desde el formato persistido."""
+        horas = {
+            int(k): float(v) for k, v in dict(data.get("horas_por_dia", {})).items()  # type: ignore[arg-type]
+        }
+        for dia in range(7):
+            horas.setdefault(dia, 0.0)
+        nota = data.get("nota")
+        return cls(
+            inicio=inicio,
+            horas_por_dia=horas,
+            nota=str(nota) if nota else None,
+        )

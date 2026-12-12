@@ -14,6 +14,7 @@ from .models import (
     ParsedMark,
     PeriodTotals,
     ScheduleSettings,
+    WeekSchedule,
 )
 
 __all__ = [
@@ -22,6 +23,7 @@ __all__ = [
     "ParsedMark",
     "PeriodTotals",
     "ScheduleSettings",
+    "WeekSchedule",
     "monday_of",
     "monthly_total_for_month",
     "monthly_totals",

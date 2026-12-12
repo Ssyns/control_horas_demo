@@ -18,6 +18,7 @@ from .models import (
     PeriodTotals,
     ScheduleSettings,
     Segment,
+    WeekSchedule,
     WeekSummary,
 )
 from .schedule import resolve_expected
@@ -111,16 +112,18 @@ def summarize_week(
     week_start: date,
     schedule: ScheduleSettings,
     overrides: dict[date, CalendarOverride] | None = None,
+    week_schedules: dict[date, WeekSchedule] | None = None,
 ) -> WeekSummary:
     """Resume una semana lunes-domingo contra el horario esperado.
 
     El horario efectivo de cada fecha puede venir de una excepción del
-    calendario (turno puntual o día sin turno), que manda sobre la
-    plantilla semanal por día de semana.
+    calendario (turno puntual o día sin turno), del horario propio de esa
+    semana, o de la plantilla semanal por día de semana (en ese orden).
     """
     if week_start.weekday() != 0:
         raise ValueError("La semana debe comenzar un lunes.")
     excepciones = overrides or {}
+    horarios_semana = week_schedules or {}
     por_dia: dict[date, list[ParsedMark]] = defaultdict(list)
     fin = week_start + timedelta(days=6)
     for marca in marks:
@@ -131,7 +134,10 @@ def summarize_week(
     for offset in range(7):
         fecha = week_start + timedelta(days=offset)
         esperado, fuente, es_excepcion = resolve_expected(
-            fecha, schedule, excepciones.get(fecha)
+            fecha,
+            schedule,
+            excepciones.get(fecha),
+            horarios_semana.get(week_start),
         )
         # La hora de entrada configurada solo aplica al horario base:
         # un turno puntual del calendario puede partir a otra hora.
@@ -173,6 +179,7 @@ def totalizar_marcas(
     marks: list[ParsedMark],
     schedule: ScheduleSettings,
     overrides: dict[date, CalendarOverride] | None = None,
+    week_schedules: dict[date, WeekSchedule] | None = None,
 ) -> PeriodTotals:
     """Totales entre la primera y la última marcación (esperado efectivo).
 
@@ -183,6 +190,7 @@ def totalizar_marcas(
     if not marks:
         return PeriodTotals()
     excepciones = overrides or {}
+    horarios_semana = week_schedules or {}
     por_dia: dict[date, list[ParsedMark]] = defaultdict(list)
     for marca in marks:
         por_dia[marca.fecha].append(marca)
@@ -192,7 +200,10 @@ def totalizar_marcas(
     for offset in range((fin - inicio).days + 1):
         fecha = inicio + timedelta(days=offset)
         esperado, _fuente, _excepcion = resolve_expected(
-            fecha, schedule, excepciones.get(fecha)
+            fecha,
+            schedule,
+            excepciones.get(fecha),
+            horarios_semana.get(monday_of(fecha)),
         )
         dia = summarize_day(
             fecha=fecha,
@@ -214,6 +225,7 @@ def monthly_total_for_month(
     anio: int,
     mes: int,
     overrides: dict[date, CalendarOverride] | None = None,
+    week_schedules: dict[date, WeekSchedule] | None = None,
 ) -> MonthTotal:
     """Totales de un mes concreto, aunque no tenga marcaciones en el rango.
 
@@ -223,6 +235,7 @@ def monthly_total_for_month(
     import calendar as calendario_modulo
 
     excepciones = overrides or {}
+    horarios_semana = week_schedules or {}
     ultimo_dia = calendario_modulo.monthrange(anio, mes)[1]
     por_dia: dict[date, list[ParsedMark]] = defaultdict(list)
     for marca in marks:
@@ -232,7 +245,10 @@ def monthly_total_for_month(
     for numero in range(1, ultimo_dia + 1):
         fecha = date(anio, mes, numero)
         esperado, _fuente, _excepcion = resolve_expected(
-            fecha, schedule, excepciones.get(fecha)
+            fecha,
+            schedule,
+            excepciones.get(fecha),
+            horarios_semana.get(monday_of(fecha)),
         )
         dia = summarize_day(
             fecha=fecha,
@@ -254,6 +270,7 @@ def monthly_totals(
     marks: list[ParsedMark],
     schedule: ScheduleSettings,
     overrides: dict[date, CalendarOverride] | None = None,
+    week_schedules: dict[date, WeekSchedule] | None = None,
 ) -> tuple[MonthTotal, ...]:
     """Totales por mes calendario dentro del rango primera→última marcación.
 
@@ -264,6 +281,7 @@ def monthly_totals(
     if not marks:
         return ()
     excepciones = overrides or {}
+    horarios_semana = week_schedules or {}
     por_dia: dict[date, list[ParsedMark]] = defaultdict(list)
     for marca in marks:
         por_dia[marca.fecha].append(marca)
@@ -276,7 +294,10 @@ def monthly_totals(
         clave = (fecha.year, fecha.month)
         base = acumulados.get(clave, MonthTotal(anio=fecha.year, mes=fecha.month))
         esperado, _fuente, _excepcion = resolve_expected(
-            fecha, schedule, excepciones.get(fecha)
+            fecha,
+            schedule,
+            excepciones.get(fecha),
+            horarios_semana.get(monday_of(fecha)),
         )
         dia = summarize_day(
             fecha=fecha,
