@@ -42,7 +42,7 @@ QUE NO HACER EN LA DEMO
 DESINSTALAR LA DEMO
 -------------------
 - Se borra sola a los 2 minutos de abrirla, o manualmente:
-  cierra la demo y ejecuta "Desinstalar-demo.bat": elimina esta carpeta
+  cierra la demo y ejecuta "Desinstalar-demo.exe": elimina esta carpeta
   completa (incluidos los datos de ejemplo). No toca la versión real
   instalada de la app ni sus datos.
 
