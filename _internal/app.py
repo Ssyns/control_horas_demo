@@ -23,15 +23,7 @@ from marcaciones.calculator import (
 )
 from marcaciones.calendar import MESES_ES, build_month, cell_for_date
 from marcaciones.db import Database
-from marcaciones.gmail_imap import (
-    ErrorConexionGmail,
-    borrar_cuenta,
-    cargar_cuenta,
-    guardar_cuenta,
-    probar_conexion,
-    sync_gmail_imap,
-)
-from marcaciones.gmail_sync import subtract_months, sync_gmail
+from marcaciones.fechas import subtract_months
 from marcaciones.models import CalendarOverride, ScheduleSettings, WeekSchedule
 from marcaciones.reports import (
     build_excel,
@@ -64,10 +56,8 @@ GMAIL_CONFIG_PATH = BASE_DIR / "data" / "gmail.json"
 # Se activa con CONTROL_HORAS_MODO=demo o con un archivo demo.json junto al
 # ejecutable. La app instalada normal no tiene ninguno de los dos, así que su
 # comportamiento no cambia.
-MODO_DEMO = (
-    os.environ.get("CONTROL_HORAS_MODO") == "demo"
-    or (BASE_DIR / "demo.json").exists()
-)
+# Demo endurecida: modo demo fijo en el ejecutable.
+MODO_DEMO = True
 
 st.set_page_config(page_title="Control de marcaciones", page_icon="🕒", layout="wide")
 

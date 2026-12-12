@@ -16,8 +16,8 @@ COMO ABRIRLA
 
 MODO DEMO SEGURO (sin Gmail)
 ---------------------------
-- La demo NO tiene conexión a Gmail: no se pueden ingresar correos ni
-  contraseñas, y no lee ningún buzón real.
+- Esta demo NO incluye el código de conexión a Gmail: no se pueden ingresar
+  correos ni contraseñas, y no lee ningún buzón real.
 - La carpeta de la demo (y sus datos) se ELIMINA AUTOMÁTICAMENTE 2 minutos
   después de abrir la app. Es a propósito: es solo una demostración.
 - Para una demostración más larga, abre una consola en esta carpeta y ejecuta:
@@ -26,7 +26,7 @@ MODO DEMO SEGURO (sin Gmail)
   (también acepta fracciones: 2.5 = 2 minutos y medio)
 
 QUE MUESTRA LA DEMO
-------------------
+-------------------
 - 5 meses de marcaciones de ejemplo: jornadas normales, atrasos, horas
   extras, vacaciones, licencia, un día incompleto, un sábado extra y un
   feriado trabajado.
